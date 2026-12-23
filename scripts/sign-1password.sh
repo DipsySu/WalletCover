@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Release build signed with a key kept in 1Password. See docs/SIGNING.md.
 # References, not secrets, come from a file outside the repository:
-#   KEYSTORE_REF=op://Vault/Item/release.p12
-#   PASSWORD_REF=op://Vault/Item/password
+#   KEYSTORE_REF=op://Private/WalletCover Android/release.p12
+#   PASSWORD_REF=op://Private/WalletCover Android/password
 #   KEY_ALIAS=walletcover
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd -P)

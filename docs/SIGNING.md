@@ -15,8 +15,8 @@
 安装 1Password 桌面版与 [1Password CLI](https://developer.1password.com/docs/cli/app-integration/)，在桌面版「设置 → 开发者」中启用 CLI 集成。在仓库外创建 `~/.config/walletcover/signing.env`，里面只有引用，没有密钥本身。
 
 ```
-KEYSTORE_REF=op://Personal/WalletCover Android/release.p12
-PASSWORD_REF=op://Personal/WalletCover Android/password
+KEYSTORE_REF=op://Private/WalletCover Android/release.p12
+PASSWORD_REF=op://Private/WalletCover Android/password
 KEY_ALIAS=walletcover
 ```
 
@@ -49,9 +49,9 @@ KEYSTORE="$HOME/signing/walletcover-release.p12" KEY_ALIAS=walletcover ./build.s
 正式构建读取三个仓库 Secret。在保存有密钥的电脑上用 [GitHub CLI](https://cli.github.com/) 设置一次。下面的写法让 1Password 直接把内容交给 `gh`，不经过屏幕和命令历史。
 
 ```bash
-op read "op://Personal/WalletCover Android/release.p12" --out-file /dev/stdout | base64 |
+op read "op://Private/WalletCover Android/release.p12" --out-file /dev/stdout | base64 |
     gh secret set RELEASE_KEYSTORE_BASE64 --repo DipsySu/WalletCover
-op read "op://Personal/WalletCover Android/password" |
+op read "op://Private/WalletCover Android/password" |
     gh secret set RELEASE_KEYSTORE_PASSWORD --repo DipsySu/WalletCover
 gh secret set RELEASE_KEY_ALIAS --repo DipsySu/WalletCover --body walletcover
 ```

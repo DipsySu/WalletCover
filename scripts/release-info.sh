@@ -7,8 +7,8 @@ RELEASE_VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$RELEASE_
 RELEASE_CODE=$(sed -n 's/.*android:versionCode="\([^"]*\)".*/\1/p' "$RELEASE_MANIFEST")
 RELEASE_TAG=$RELEASE_CODE-$RELEASE_VERSION
 RELEASE_APK=WalletCover-$RELEASE_VERSION.apk
-# SHA-256 of the release signing certificate, 64 lowercase hex digits. Empty until a release key exists.
-RELEASE_CERT_SHA256=
+# SHA-256 of the release signing certificate, 64 lowercase hex digits.
+RELEASE_CERT_SHA256=2d8963ac2db145fbc2a89dc968ee8f1e9b10a0586a9af42b4b85dd987608a3e5
 
 if [ "$RELEASE_PACKAGE" != io.github.dipsysu.walletcover ] ||
         ! [[ $RELEASE_CODE =~ ^[1-9][0-9]*$ ]] ||
