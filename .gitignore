@@ -1,0 +1,17 @@
+/.build/
+/dist/
+__pycache__/
+*.py[cod]
+*.class
+*.apk
+*.idsig
+*.jks
+*.p12
+*.keystore
+*.pem
+*.log
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store

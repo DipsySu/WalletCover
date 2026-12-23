@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">钱包卡面</string>
+    <string name="xposed_description">用自选图片替换钱包里 NFC 卡的封面。仅勾选钱包，选好图片后重新打开钱包生效。</string>
+    <string-array name="xposed_scope" translatable="false">
+        <item>com.finshell.wallet</item>
+    </string-array>
+</resources>
