@@ -1,0 +1,132 @@
+name: Build
+
+# Pushes and pull requests run the tests and a development-signed build.
+# Only a version tag (versionCode-versionName, e.g. 1-1.0.0) or a manual run
+# uses the release key. A tag also publishes a GitHub Release. See docs/SIGNING.md.
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9]+-[0-9]+.[0-9]+.[0-9]+*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUILD_TOOLS_VERSION: '36.0.0'
+  ANDROID_PLATFORM: 'android-36'
+
+jobs:
+  test:
+    name: Test and development build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;$ANDROID_PLATFORM" "build-tools;$BUILD_TOOLS_VERSION" > /dev/null
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar" >> "$GITHUB_ENV"
+      - name: Cache the Xposed compile-only API
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .build/deps
+          key: xposed-api-82
+      - name: Test and build
+        # The development key is made on the runner, so this APK cannot update an installed build.
+        run: ./build.sh --test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: WalletCover-development
+          path: dist/WalletCover.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Release-signed build
+    # The key never meets pull requests or branch pushes.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # only to publish the GitHub Release for a tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;$ANDROID_PLATFORM" "build-tools;$BUILD_TOOLS_VERSION" > /dev/null
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/$ANDROID_PLATFORM/android.jar" >> "$GITHUB_ENV"
+      - name: Cache the Xposed compile-only API
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .build/deps
+          key: xposed-api-82
+      - name: Check the tag and the pinned certificate
+        run: |
+          . scripts/release-info.sh
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$RELEASE_TAG" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match the manifest version $RELEASE_TAG." >&2; exit 1
+          fi
+          if [ -z "$RELEASE_CERT_SHA256" ]; then
+            echo "No release certificate is pinned in scripts/release-info.sh. See docs/SIGNING.md." >&2; exit 1
+          fi
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_APK=$RELEASE_APK" >> "$GITHUB_ENV"
+      - name: Build and sign
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS; do
+            [ -n "${!name}" ] || { echo "Repository secret $name is not set. See docs/SIGNING.md." >&2; exit 1; }
+          done
+          dir=$(mktemp -d "$RUNNER_TEMP/signing-XXXXXXXX")
+          trap 'rm -rf "$dir"' EXIT
+          (umask 077; printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$dir/release.p12")
+          # The build and its tools other than the signer do not need the keystore text.
+          unset RELEASE_KEYSTORE_BASE64
+          # build.sh stops if the signer is not the pinned certificate.
+          KEYSTORE=$dir/release.p12 KEY_ALIAS=$RELEASE_KEY_ALIAS \
+            KEYSTORE_PASSWORD_ENV=RELEASE_KEYSTORE_PASSWORD ./build.sh
+          cat "dist/release/$RELEASE_APK.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: WalletCover-release
+          path: |
+            dist/release/*.apk
+            dist/release/*.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=distribution/notes/$RELEASE_TAG.md
+          [ -f "$notes" ] || { echo "Missing $notes." >&2; exit 1; }
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "WalletCover ${RELEASE_TAG#*-}" --notes-file "$notes" \
+            "dist/release/$RELEASE_APK" "dist/release/$RELEASE_APK.sha256"

@@ -41,7 +41,7 @@
 ./build.sh --test
 ```
 
-首次构建会下载并校验 Xposed API 82，只用于编译。产物是 `dist/WalletCover.apk`，默认使用本机 `~/.local/share/x9p-ksu-modules/signing/development.p12` 开发签名，覆盖安装需要同一个签名。发布签名用 `KEYSTORE=… KEY_ALIAS=… ./build.sh`。
+首次构建会下载并校验 Xposed API 82，只用于编译。产物是 `dist/WalletCover.apk`，默认使用本机 `~/.local/share/x9p-ksu-modules/signing/development.p12` 开发签名，覆盖安装需要同一个签名。正式签名、GitHub 构建和发布步骤见 [签名与发布](docs/SIGNING.md)。
 
 改版本号时同时改清单的 `versionName`、`versionCode` 和 `Contract.VERSION`，构建脚本会检查两处一致。
 
