@@ -53,14 +53,21 @@ final class CoverStore {
         return covers;
     }
 
-    private static void save(Context context, List<Cover> covers) {
+    private static boolean save(Context context, List<Cover> covers) {
         JSONArray index = new JSONArray();
         try {
             for (Cover c : covers)
                 index.put(new JSONObject().put("id", c.id).put("name", c.name).put("stamp", c.stamp));
         } catch (JSONException e) { throw new IllegalStateException(e); }
-        prefs(context).edit().putString("index", index.toString()).commit();
+        SharedPreferences settings = prefs(context);
+        String previous = settings.getString("index", "[]");
+        if (!settings.edit().putString("index", index.toString()).commit()) {
+            // A failed commit still changes the in-memory preference. Keep the old list visible.
+            settings.edit().putString("index", previous).apply();
+            return false;
+        }
         context.getContentResolver().notifyChange(Contract.URI, null, 0);
+        return true;
     }
 
     /** Decodes, shrinks a large picture and stores it as the cover for this card name, replacing any earlier one. */
@@ -94,15 +101,28 @@ final class CoverStore {
             covers.removeIf(c -> c.id == kept);
             covers.add(new Cover(id, name, System.currentTimeMillis()));
             prefs(context).edit().putLong("next", Math.max(prefs(context).getLong("next", 1), id + 1)).commit();
-            save(context, covers);
+            if (!save(context, covers)) throw new IOException("cover index");
         }
     }
 
     static synchronized void remove(Context context, long id) {
         List<Cover> covers = list(context);
         covers.removeIf(c -> c.id == id);
-        save(context, covers);
-        file(context, id).delete();
+        if (save(context, covers)) file(context, id).delete();
+    }
+
+    /** Publish one empty list, keeping the wallet's card names, read time and next id intact. */
+    static synchronized boolean restoreDefaults(Context context, List<Cover> confirmed) {
+        List<Cover> current = list(context);
+        // An import may have finished while the confirmation dialog was open.
+        if (current.size() != confirmed.size()) return false;
+        for (int i = 0; i < current.size(); i++) {
+            Cover a = current.get(i), b = confirmed.get(i);
+            if (a.id != b.id || a.stamp != b.stamp) return false;
+        }
+        if (!save(context, List.of())) return false;
+        for (Cover cover : current) file(context, cover.id).delete();
+        return true;
     }
 
     /** Card names the wallet last reported, and when it last read the covers. */

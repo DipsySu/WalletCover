@@ -96,6 +96,36 @@ class CoverSqlTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT CARD_THUMB_URL FROM ENTRANCE_CARD").fetchone()[0],
                          "https://s/t2.png")
 
+    def test_restore_defaults_clears_every_cover_and_preserves_latest_originals(self):
+        self.apply([("Door", A), ("Bus", B)])
+        self.assertEqual(self.image("Door"), A)
+        self.assertEqual(self.image("Bus"), B)
+        self.assertEqual(self.db.execute("SELECT CARD_THUMB_URL, LOCAL_IMG_PATH, LOCAL_IMG_SEL_PATH "
+                                         "FROM ENTRANCE_CARD").fetchone(), (A, A, A))
+
+        # While enabled, the NFC trigger remembers the wallet's newest server cover.
+        self.db.execute("UPDATE NFC_CARD SET CARD_IMG = 'https://s/door-v2.png' WHERE _id = 1")
+        self.assertEqual(self.image("Door"), A)
+        # The entrance list has no trigger, so its newest server values are collected on its next sync.
+        self.db.execute("UPDATE ENTRANCE_CARD SET CARD_THUMB_URL = 'https://s/t2.png', "
+                        "LOCAL_IMG_PATH = '/data/a2.png', LOCAL_IMG_SEL_PATH = '/data/b2.png'")
+        self.apply([("Door", A), ("Bus", B)])
+
+        self.apply([])  # The settings page's global restore-defaults action.
+        self.assertEqual(self.image("Door"), "https://s/door-v2.png")
+        self.assertEqual(self.image("Bus"), "https://s/bus.png")
+        self.assertEqual(self.db.execute("SELECT CARD_THUMB_URL, LOCAL_IMG_PATH, LOCAL_IMG_SEL_PATH "
+                                         "FROM ENTRANCE_CARD").fetchone(),
+                         ("https://s/t2.png", "/data/a2.png", "/data/b2.png"))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM NFC_CARD").fetchone()[0], 3)
+        self.assertEqual(self.objects(), set())
+
+        # Repeating the action is safe and the wallet can update normally afterwards.
+        self.apply([])
+        self.db.execute("UPDATE NFC_CARD SET CARD_IMG = 'https://s/door-v3.png' WHERE _id = 1")
+        self.assertEqual(self.image("Door"), "https://s/door-v3.png")
+        self.assertEqual(self.objects(), set())
+
     def test_takes_over_from_the_kernelsu_module(self):
         self.db.executescript(f"""
             CREATE TABLE local_card_cover (display_name TEXT PRIMARY KEY, uri TEXT NOT NULL);
