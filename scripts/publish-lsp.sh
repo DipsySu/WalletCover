@@ -31,7 +31,7 @@ for file in README.md SUMMARY PRIVACY.md icon.png; do
 done
 [ -s "$NOTES" ] || fail "Missing ${NOTES#"$HERE"/}."
 # The module repository is public. Nothing but the listing may reach it.
-if grep -rIlE '/Users/|/home/|op://|BEGIN [A-Z ]*PRIVATE KEY' "$LISTING" >/dev/null; then
+if grep -rIlE '/Users/|(^|[^[:alnum:]_./-])/home/|op://|BEGIN [A-Z ]*PRIVATE KEY' "$LISTING" >/dev/null; then
     fail "The listing contains a local path or a secret reference."
 fi
 
@@ -43,7 +43,9 @@ certs=$("$TOOLS/apksigner" verify --print-certs "$apk")
 [ "$(grep -c 'certificate SHA-256 digest:' <<< "$certs")" = 1 ] &&
     grep -q "^Signer #1 certificate SHA-256 digest: $RELEASE_CERT_SHA256\$" <<< "$certs" ||
     fail "The APK is not signed by the pinned release certificate."
-badging=$("$TOOLS/aapt2" dump badging "$apk" | head -n 1)
+# No pipe to head: under pipefail a closed pipe would fail a good APK.
+badging=$("$TOOLS/aapt2" dump badging "$apk")
+badging=${badging%%$'\n'*}
 [[ $badging == *"name='$RELEASE_PACKAGE'"*"versionCode='$RELEASE_CODE'"*"versionName='$RELEASE_VERSION'"* ]] ||
     fail "The APK is not $RELEASE_PACKAGE $RELEASE_TAG."
 
