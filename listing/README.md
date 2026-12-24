@@ -66,25 +66,19 @@
 
 ## 兼容性
 
-实机验证环境：
-
-| 项目 | 版本 |
+| 状态 | 适用范围 |
 | --- | --- |
-| 机型 | OPPO Find X9 Pro（PLG110_17.0.2.301，Android 17） |
-| 钱包 | 5.53.0 |
-| LSPosed | 2.2.3 |
+| 🟢 **已实测** | OPPO Find X9 Pro（PLG110），ColorOS 17.0.2.301（Android 17），钱包 5.53.0，LSPosed 2.2.3。门禁卡和车钥匙在刷卡页均能显示自选卡面。 |
+| 🟡 **理论兼容** | 其他 OPPO、一加和 realme 机型可尝试。需要 Android 13 及以上，钱包包名为 `com.finshell.wallet`，且卡片数据表和字段与实测版本一致。 |
+| ⚪ **待验证** | 其他钱包版本，以及交通卡、银行卡的刷卡页。 |
 
-| 场景 | 状态 |
-| --- | --- |
-| 刷卡页的卡面（门禁卡、车钥匙） | ✅ 实机验证 |
-| 「卡包」列表里的小缩略图 | ➖ 不会改变，用的是服务器数据 |
-| 「还原默认」和「移除」 | ⚠️ 只在 Android 14 模拟器和数据库副本上测试过 |
-| 交通卡、银行卡 | ❓ 没有验证过 |
-| 其他机型、其他钱包版本、一加和 realme 的钱包 | ❓ 没有验证过 |
+即使品牌和系统版本相同，钱包更新也可能改变数据库结构。「卡包」列表的缩略图来自服务器，不会被替换。
+
+**恢复功能的测试范围**　「移除」和「还原默认」仅在 Android 14 模拟器和真实数据库副本上验证过，尚未在实机钱包中验证。
 
 ## 反馈
 
-如遇问题，请在 [Issues](https://github.com/DipsySu/WalletCover/issues) 附上机型、系统版本、钱包版本和复现步骤。截图请遮去卡名、卡号和门禁信息。
+欢迎在 [Issues](https://github.com/DipsySu/WalletCover/issues) 分享机型、系统版本、钱包版本、卡片类型和实际效果。如有异常，请补充复现步骤。请勿公开卡名、卡号或门禁信息。
 
 <div align="center">
 <sub><a href="https://github.com/DipsySu/WalletCover">源码</a> · <a href="https://github.com/DipsySu/WalletCover/blob/main/listing/PRIVACY.md">隐私说明</a></sub>
