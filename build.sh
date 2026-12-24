@@ -84,8 +84,9 @@ fi
 "$TOOLS/apksigner" sign "${SIGNER[@]}" --v4-signing-enabled false --out "$WORK/signed.apk" "$WORK/aligned.apk"
 "$TOOLS/apksigner" verify "$WORK/signed.apk"
 "$TOOLS/zipalign" -c 4 "$WORK/signed.apk"
-"$TOOLS/aapt2" dump badging "$WORK/signed.apk" | head -n 1 | grep -q "^package: name='$RELEASE_PACKAGE' " ||
-    fail "Signed APK application ID mismatch."
+# No pipe into head: under pipefail a closed pipe would fail the build.
+BADGING=$("$TOOLS/aapt2" dump badging "$WORK/signed.apk")
+case ${BADGING%%$'\n'*} in "package: name='$RELEASE_PACKAGE' "*) ;; *) fail "Signed APK application ID mismatch." ;; esac
 
 CERT=$(JAVA_TOOL_OPTIONS=-Duser.language=en "$TOOLS/apksigner" verify --print-certs "$WORK/signed.apk" 2>/dev/null |
     sed -n 's/^Signer #1 certificate SHA-256 digest: //p')

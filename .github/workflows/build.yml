@@ -92,6 +92,10 @@ jobs:
           if [ -z "$RELEASE_CERT_SHA256" ]; then
             echo "No release certificate is pinned in scripts/release-info.sh. See docs/SIGNING.md." >&2; exit 1
           fi
+          # Before the key is used: a tag without notes cannot be published.
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ ! -f "distribution/notes/$RELEASE_TAG.md" ]; then
+            echo "Missing distribution/notes/$RELEASE_TAG.md." >&2; exit 1
+          fi
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
           echo "RELEASE_APK=$RELEASE_APK" >> "$GITHUB_ENV"
       - name: Build and sign
