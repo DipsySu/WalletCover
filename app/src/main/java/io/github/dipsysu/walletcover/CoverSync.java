@@ -91,10 +91,21 @@ final class CoverSync {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cover directory");
         List<String[]> covers = new ArrayList<>();
         Set<String> wanted = new HashSet<>();
+        boolean missed = false;
         for (String[] row : rows) {
             // A new stamp gives a new file name, which also gets past image caches.
             File target = new File(dir, PREFIX + row[0] + "-" + row[2] + ".png");
-            if (!target.isFile()) copy(resolver, row[0], target);
+            if (!target.isFile()) {
+                try { copy(resolver, row[0], target); }
+                catch (IOException e) {
+                    // One unreadable picture must not hold back the others. Keep this card as it is:
+                    // on its earlier picture, or untouched when it never had one.
+                    CoverHook.warn("copy", e);
+                    missed = true;
+                    target = earlier(dir, row[0]);
+                    if (target == null) continue;
+                }
+            }
             wanted.add(target.getName());
             covers.add(new String[]{row[1], Uri.fromFile(target).toString()});
         }
@@ -117,6 +128,15 @@ final class CoverSync {
         File[] old = dir.listFiles((d, name) -> name.startsWith(PREFIX) && !wanted.contains(name));
         if (old != null) for (File f : old) f.delete();
         report(resolver, db, entrance);
+        if (missed) retry();
+    }
+
+    /** The newest picture already copied for this cover id, or null. */
+    private static File earlier(File dir, String id) {
+        File[] files = dir.listFiles((d, name) -> name.startsWith(PREFIX + id + "-") && name.endsWith(".png"));
+        File newest = null;
+        if (files != null) for (File f : files) if (newest == null || f.lastModified() > newest.lastModified()) newest = f;
+        return newest;
     }
 
     private static List<String[]> fetch(ContentResolver resolver) {

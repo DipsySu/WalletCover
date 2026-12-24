@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -17,6 +18,8 @@ import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputFilter;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
@@ -60,6 +63,10 @@ public final class SettingsActivity extends Activity {
     private long selectedId = -1;
     /** The card name waiting for the picture picker to return. */
     private String pending;
+    /** An import can finish after a rotation replaced the page that started it. */
+    private final ContentObserver stored = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override public void onChange(boolean selfChange) { if (!isDestroyed()) render(); }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -194,6 +201,8 @@ public final class SettingsActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         status.setLineSpacing(dp(2), 1);
         controls.addView(status, spaced(WRAP, 13));
+        try { getContentResolver().registerContentObserver(Contract.URI, true, stored); }
+        catch (RuntimeException ignored) { /* the page still renders on resume */ }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -210,6 +219,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         decoder.shutdownNow();
+        getContentResolver().unregisterContentObserver(stored);
         super.onDestroy();
     }
 
