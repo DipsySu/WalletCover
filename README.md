@@ -32,7 +32,7 @@
 模块只 hook 框架的 `SQLiteDatabase.openDatabase`，不依赖钱包的私有类。钱包打开自己的 `wallet` 数据库后，[CoverSync](app/src/main/java/io/github/dipsysu/walletcover/CoverSync.java) 在后台线程里做三件事。
 
 1. 通过只读授权从模块读取卡面列表，把图片复制到钱包的 `files/cardcovers/`。
-2. 在一个事务里执行 [CoverSql](app/src/main/java/io/github/dipsysu/walletcover/CoverSql.java) 生成的语句。写 `NFC_CARD.CARD_IMG` 和 `ENTRANCE_CARD` 的三个图片字段，并用触发器挡住钱包同步时改回服务器封面。被替换的原值存在 `lsp_card_cover` 和 `lsp_entrance_cover` 里，用于恢复。
+2. 在一个事务里执行 [CoverSql](app/src/main/java/io/github/dipsysu/walletcover/CoverSql.java) 生成的语句。写 `NFC_CARD.CARD_IMG` 和 `ENTRANCE_CARD` 的三个图片字段，并用触发器挡住钱包同步时改回服务器封面。被替换的原值存在 `lsp_card_origin`（每张 NFC 卡一条）、`lsp_card_cover` 和 `lsp_entrance_cover` 里，用于恢复。
 3. 把钱包里的卡名报给模块设置页，供选择。
 
 读不到模块设置时什么都不改。卡名列表保存在本机的模块私有数据里，换过卡面的卡名还会记在钱包数据库的辅助表里。清单没有声明网络或存储权限，日志不含卡名和路径。

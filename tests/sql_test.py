@@ -81,7 +81,8 @@ class CoverSqlTest(unittest.TestCase):
         self.db.execute("UPDATE NFC_CARD SET CARD_IMG = 'https://s/bus-v2.png' WHERE _id = 2")
         self.assertEqual(self.image("Bus"), "https://s/bus-v2.png")
         self.apply([("Bus", B)])
-        self.assertEqual(self.image("Door"), "https://s/door-v3.png")
+        # Card 1 goes back to its own newest server value, not to the one card 9 brought.
+        self.assertEqual(self.image("Door"), "https://s/door-v2.png")
         self.assertEqual(self.image("Bus"), B)
 
     def test_replacing_the_picture_keeps_the_original(self):
@@ -147,6 +148,43 @@ class CoverSqlTest(unittest.TestCase):
         # The server value was already lost, so removal leaves the last picture in place.
         self.apply([])
         self.assertEqual(self.image("Door"), A)
+        self.assertEqual(self.objects(), set())
+
+    def images(self):
+        return self.db.execute("SELECT _id, CARD_IMG FROM NFC_CARD ORDER BY _id").fetchall()
+
+    def test_cards_of_one_name_go_back_to_their_own_pictures(self):
+        self.db.execute("INSERT INTO NFC_CARD VALUES (4, 'Door', 'https://s/office.png')")
+        self.apply([("Door", A)])
+        self.assertEqual(self.images()[0::3], [(1, A), (4, A)])
+        self.db.execute("UPDATE NFC_CARD SET CARD_IMG = 'https://s/office-v2.png' WHERE _id = 4")
+        self.assertEqual(self.images()[3], (4, A))
+        self.apply([("Door", A)])
+        self.apply([])
+        self.assertEqual(self.images()[0::3], [(1, "https://s/door.png"), (4, "https://s/office-v2.png")])
+        self.assertEqual(self.objects(), set())
+
+    def test_upgrade_from_the_first_version(self):
+        # What 1.0.0 left: one original per name and triggers that know no per-card table.
+        self.db.executescript(f"""
+            INSERT INTO NFC_CARD VALUES (4, 'Door', '{A}');
+            UPDATE NFC_CARD SET CARD_IMG = '{A}' WHERE _id = 1;
+            CREATE TABLE lsp_card_cover (display_name TEXT PRIMARY KEY, uri TEXT NOT NULL, original TEXT,
+                keep INTEGER NOT NULL DEFAULT 1);
+            INSERT INTO lsp_card_cover VALUES ('Door', '{A}', 'https://s/door.png', 1);
+            CREATE TRIGGER lsp_cover_upd_v1 AFTER UPDATE OF CARD_IMG ON NFC_CARD FOR EACH ROW
+            WHEN EXISTS (SELECT 1 FROM lsp_card_cover c
+                         WHERE c.display_name = NEW.DISPLAY_NAME AND c.uri IS NOT NEW.CARD_IMG)
+            BEGIN UPDATE NFC_CARD SET CARD_IMG = (SELECT uri FROM lsp_card_cover
+                  WHERE display_name = NEW.DISPLAY_NAME) WHERE _id = NEW._id; END;
+        """)
+        self.apply([("Door", A)])
+        self.assertNotIn("lsp_cover_upd_v1", self.objects())
+        self.db.execute("UPDATE NFC_CARD SET CARD_IMG = 'https://s/office.png' WHERE _id = 4")
+        self.assertEqual(self.images()[3], (4, A))
+        self.apply([])
+        # Card 1 has only the value kept by name. Card 4 has its own since the upgrade.
+        self.assertEqual(self.images()[0::3], [(1, "https://s/door.png"), (4, "https://s/office.png")])
         self.assertEqual(self.objects(), set())
 
     def test_without_the_entrance_table(self):

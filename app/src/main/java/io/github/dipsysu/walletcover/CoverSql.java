@@ -7,8 +7,11 @@ import java.util.List;
  * The statements that force covers in the wallet database, as data, so that
  * tests can run them on a plain SQLite file. No Android types here.
  *
- * A cover is forced by card name. The server value it replaces is kept in
- * lsp_card_cover.original and written back when the cover is removed.
+ * A cover is forced by card name. The server value it replaces is kept for each
+ * card in lsp_card_origin, since cards of one name can have different pictures,
+ * and written back when the cover is removed. lsp_card_cover.original is the
+ * value by name that version 1.0.0 kept. It is no longer written, only used for a
+ * card with no record of its own.
  */
 final class CoverSql {
     static final class Step {
@@ -23,9 +26,10 @@ final class CoverSql {
     // A file URI is never the server's own value. The KernelSU module wrote those too.
     private static final String SERVER = " IS NOT NULL AND %s NOT LIKE 'file://%%'";
     private static final String WANTED = "WHEN EXISTS (SELECT 1 FROM lsp_card_cover c "
-            + "WHERE c.display_name = NEW.DISPLAY_NAME AND c.uri IS NOT NEW.CARD_IMG) BEGIN "
-            + "UPDATE lsp_card_cover SET original = NEW.CARD_IMG "
-            + "WHERE display_name = NEW.DISPLAY_NAME AND NEW.CARD_IMG" + String.format(SERVER, "NEW.CARD_IMG") + "; "
+            + "WHERE c.display_name = NEW.DISPLAY_NAME AND c.keep = 1 AND c.uri IS NOT NEW.CARD_IMG) BEGIN "
+            + "INSERT OR REPLACE INTO lsp_card_origin(card_id, display_name, original) "
+            + "SELECT NEW._id, NEW.DISPLAY_NAME, NEW.CARD_IMG WHERE NEW.CARD_IMG"
+            + String.format(SERVER, "NEW.CARD_IMG") + "; "
             + "UPDATE NFC_CARD SET CARD_IMG = "
             + "(SELECT uri FROM lsp_card_cover WHERE display_name = NEW.DISPLAY_NAME) WHERE _id = NEW._id; END";
 
@@ -47,30 +51,40 @@ final class CoverSql {
 
         steps.add(new Step("CREATE TABLE IF NOT EXISTS lsp_card_cover (display_name TEXT PRIMARY KEY, "
                 + "uri TEXT NOT NULL, original TEXT, keep INTEGER NOT NULL DEFAULT 1)"));
+        steps.add(new Step("CREATE TABLE IF NOT EXISTS lsp_card_origin (card_id INTEGER PRIMARY KEY, "
+                + "display_name TEXT NOT NULL, original TEXT NOT NULL)"));
+        // The first version's triggers knew nothing of the table above.
+        steps.add(new Step("DROP TRIGGER IF EXISTS lsp_cover_upd_v1"));
+        steps.add(new Step("DROP TRIGGER IF EXISTS lsp_cover_ins_v1"));
         steps.add(new Step("UPDATE lsp_card_cover SET keep = 0"));
         for (String[] c : covers) {
-            steps.add(new Step("INSERT INTO lsp_card_cover(display_name, uri, original, keep) VALUES(?1, ?2, "
-                    + "(SELECT CARD_IMG FROM NFC_CARD WHERE DISPLAY_NAME = ?1 AND CARD_IMG"
-                    + String.format(SERVER, "CARD_IMG") + " LIMIT 1), 1) "
-                    + "ON CONFLICT(display_name) DO UPDATE SET uri = excluded.uri, keep = 1, "
-                    + "original = COALESCE(excluded.original, original)", c[0], c[1]));
+            steps.add(new Step("INSERT INTO lsp_card_origin(card_id, display_name, original) "
+                    + "SELECT _id, DISPLAY_NAME, CARD_IMG FROM NFC_CARD WHERE DISPLAY_NAME = ?1 AND CARD_IMG"
+                    + String.format(SERVER, "CARD_IMG") + " ON CONFLICT(card_id) DO UPDATE SET "
+                    + "display_name = excluded.display_name, original = excluded.original", c[0]));
+            steps.add(new Step("INSERT INTO lsp_card_cover(display_name, uri, keep) VALUES(?1, ?2, 1) "
+                    + "ON CONFLICT(display_name) DO UPDATE SET uri = excluded.uri, keep = 1", c[0], c[1]));
             steps.add(new Step("UPDATE NFC_CARD SET CARD_IMG = ?2 WHERE DISPLAY_NAME = ?1 AND CARD_IMG IS NOT ?2",
                     c[0], c[1]));
         }
-        // Point a removed row at its original first, so the trigger lets the restore through.
-        steps.add(new Step("UPDATE lsp_card_cover SET uri = original WHERE keep = 0 AND original IS NOT NULL"));
-        steps.add(new Step("UPDATE NFC_CARD SET CARD_IMG = (SELECT c.uri FROM lsp_card_cover c "
-                + "WHERE c.display_name = NFC_CARD.DISPLAY_NAME) WHERE DISPLAY_NAME IN "
-                + "(SELECT display_name FROM lsp_card_cover WHERE keep = 0 AND original IS NOT NULL)"));
+        // A removed row has keep = 0, so the trigger lets the restore through.
+        String original = "COALESCE((SELECT o.original FROM lsp_card_origin o WHERE o.card_id = NFC_CARD._id), "
+                + "(SELECT c.original FROM lsp_card_cover c WHERE c.display_name = NFC_CARD.DISPLAY_NAME))";
+        steps.add(new Step("UPDATE NFC_CARD SET CARD_IMG = " + original + " WHERE DISPLAY_NAME IN "
+                + "(SELECT display_name FROM lsp_card_cover WHERE keep = 0) AND " + original + " IS NOT NULL"));
         steps.add(new Step("DELETE FROM lsp_card_cover WHERE keep = 0"));
+        // Also drops the record of a card that has left the wallet.
+        steps.add(new Step("DELETE FROM lsp_card_origin WHERE card_id NOT IN (SELECT _id FROM NFC_CARD) "
+                + "OR display_name NOT IN (SELECT display_name FROM lsp_card_cover)"));
         if (covers.isEmpty()) {
-            steps.add(new Step("DROP TRIGGER IF EXISTS lsp_cover_upd_v1"));
-            steps.add(new Step("DROP TRIGGER IF EXISTS lsp_cover_ins_v1"));
+            steps.add(new Step("DROP TRIGGER IF EXISTS lsp_cover_upd_v2"));
+            steps.add(new Step("DROP TRIGGER IF EXISTS lsp_cover_ins_v2"));
+            steps.add(new Step("DROP TABLE lsp_card_origin"));
             steps.add(new Step("DROP TABLE lsp_card_cover"));
         } else {
-            steps.add(new Step("CREATE TRIGGER IF NOT EXISTS lsp_cover_upd_v1 AFTER UPDATE OF CARD_IMG ON NFC_CARD "
+            steps.add(new Step("CREATE TRIGGER IF NOT EXISTS lsp_cover_upd_v2 AFTER UPDATE OF CARD_IMG ON NFC_CARD "
                     + "FOR EACH ROW " + WANTED));
-            steps.add(new Step("CREATE TRIGGER IF NOT EXISTS lsp_cover_ins_v1 AFTER INSERT ON NFC_CARD "
+            steps.add(new Step("CREATE TRIGGER IF NOT EXISTS lsp_cover_ins_v2 AFTER INSERT ON NFC_CARD "
                     + "FOR EACH ROW " + WANTED));
         }
         if (entrance) entrance(steps, covers);
