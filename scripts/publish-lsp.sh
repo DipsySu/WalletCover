@@ -58,8 +58,9 @@ fi
 
 description=$(gh repo view "$TARGET" --json description --jq .description) ||
     fail "Cannot open $TARGET. Submit the module and accept the invitation first."
-[ "$description" = "$MODULE_NAME" ] ||
-    fail "Set the description of $TARGET to \"$MODULE_NAME\" on the GitHub website first."
+description_prefix="$MODULE_NAME · ${SOURCE##*/}｜"
+[[ $description == "$MODULE_NAME" || $description == "$description_prefix"*[![:space:]]* ]] ||
+    fail "Expected $TARGET description to be '$MODULE_NAME' or '$description_prefix' followed by a summary."
 if gh release view "$RELEASE_TAG" --repo "$TARGET" >/dev/null 2>&1; then
     fail "$TARGET already has a release $RELEASE_TAG."
 fi
